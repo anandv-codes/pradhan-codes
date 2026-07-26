@@ -1,0 +1,54 @@
+.venv/
+venv/
+ENV/
+env/
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Pytest
+.pytest_cache/
+
+# Coverage and test reports
+.coverage
+coverage.xml
+htmlcov/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+pip-wheel-metadata/
+
+# Pydantic / caches
+.mypy_cache/
+.ruff_cache/
+.pyright/
+
+# Virtual environment and env files
+.env
+.env.*
+
+# Editor directories and files
+.vscode/
+.idea/
+*.sublime-workspace
+*.sublime-project
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Egg / wheel
+*.egg
+
+# Generated artifacts
+*.pyc
+*.pyo
+*.pyd
+
+# Temporary files
+tmp/
+__pycache__/

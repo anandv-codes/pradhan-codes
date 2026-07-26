@@ -1,0 +1,50 @@
+[project]
+name = "mentor"
+dynamic=["version"]
+readme = "../README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "gitpython>=3.1.56",
+    "jinja2>=3.1.6",
+    "ollama>=0.6.2",
+    "requests>=2.31.0",
+    "pydantic>=2.13.4",
+    "pydantic-settings>=2.14.2",
+    "python-dotenv>=1.2.2",
+    "structlog>=26.1.0",
+    "tree-sitter>=0.26.0",
+    "tree-sitter-language-pack>=1.13.3",
+    "typer>=0.27.0",
+]
+
+[project.scripts]
+mentor = "mentor.presentation.cli:run"
+
+[tool.ruff]
+line-length = 100
+src = ["mentor", "../tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.13"
+packages = ["mentor"]
+mypy_path = "."
+strict = false
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.uv]
+package = true
+
+[dependency-groups]
+dev = [
+    "mypy>=2.3.0",
+    "pre-commit>=4.6.1",
+    "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.16.0",
+]
