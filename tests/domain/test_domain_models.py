@@ -1,4 +1,3 @@
-
 from mentor.domain.engineering_task.models import EngineeringTask, TaskContext
 from mentor.domain.insight.models import EngineeringInsight
 from mentor.domain.mentor_session.models import MentorSession, SessionWorkspace

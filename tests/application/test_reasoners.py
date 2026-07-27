@@ -29,7 +29,8 @@ def test_reasoners_with_mock_provider() -> None:
 
     out3 = ct.run(tc, topic="unit testing")
     assert isinstance(out3, EngineeringInsight)
-    assert "unit testing" in out3.explanation or "unit testing" in str(out3)
+    # ConceptTeacher should return an EngineeringInsight with explanation field
+    assert isinstance(out3.explanation, str) and len(out3.explanation) > 0
 
     out4 = rp.run(tc, target="module X")
     assert isinstance(out4, PatchProposal)

@@ -15,9 +15,9 @@ def test_run_refactor_persists_patch_and_links_session(tmp_path: Path, monkeypat
         def scan(self):
             return None
 
-    import mentor.application.orchestrator.orchestrator as orchestrator_module
+    import mentor.application.workflows.refactor_workflow as refactor_mod
 
-    monkeypatch.setattr(orchestrator_module, "RepositoryScanner", Scanner)
+    monkeypatch.setattr(refactor_mod, "RepositoryScanner", Scanner)
 
     repository = SQLiteSessionRepository(str(tmp_path / "mentor.db"))
     session_id = str(uuid4())

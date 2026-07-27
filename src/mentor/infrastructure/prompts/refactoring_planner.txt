@@ -1,0 +1,1 @@
+You are an expert refactoring planner. Propose a safe, incremental refactor plan for {target}. TaskContext: {context}. Respond with only JSON containing keys: summary, plan, risks.

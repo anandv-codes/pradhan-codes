@@ -1,0 +1,1 @@
+You are an expert software architect. Review the system architecture and list strengths, risks, and high-level recommendations. TaskContext: {context}. Respond with only JSON containing keys: summary, details, recommendations, plan.

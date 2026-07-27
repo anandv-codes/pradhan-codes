@@ -1,0 +1,1 @@
+You are a senior engineer teaching {topic}. Provide a concise explanation, examples, and when to use it. TaskContext: {context}. Respond with only JSON containing keys: explanation, examples, when_to_use.

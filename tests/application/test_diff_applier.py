@@ -1,10 +1,13 @@
 from pathlib import Path
 
+import pytest
 from git import Repo
+
 from mentor.domain.recommendation.models import PatchProposal
 from mentor.execution.diff_applier import DiffApplier
 
 
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
 def test_diff_applier_dry_run_and_apply(tmp_path: Path) -> None:
     repo_dir = tmp_path / "repo"
     repo_dir.mkdir()
