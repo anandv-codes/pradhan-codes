@@ -12,6 +12,8 @@ from mentor.application.dto.orchestrator_dtos import (
 )
 from mentor.application.models.provider import IModelProvider, create_provider
 from mentor.application.repository.session_repository import SessionRepository
+from mentor.application.tools.definitions import AGENT_POLICIES, TOOL_DEFINITIONS
+from mentor.application.tools.registry import ToolRegistry
 from mentor.application.workflows.explain_workflow import ExplainWorkflow
 from mentor.application.workflows.refactor_workflow import RefactorWorkflow
 from mentor.application.workflows.review_workflow import ReviewWorkflow
@@ -32,6 +34,7 @@ class Orchestrator:
         provider: IModelProvider | None = None,
         settings: Settings | None = None,
         session_repo: SessionRepository | None = None,
+        tool_registry: ToolRegistry | None = None,
     ) -> None:
         if provider is not None:
             self.provider = provider
@@ -39,6 +42,16 @@ class Orchestrator:
             self.settings = settings or Settings()
             self.provider = create_provider(self.settings)
         self.session_repo = session_repo
+        self.tool_registry = tool_registry or self._build_default_registry()
+
+    @staticmethod
+    def _build_default_registry() -> ToolRegistry:
+        """Build a ToolRegistry pre-loaded with all built-in tool definitions and agent policies."""
+        registry = ToolRegistry()
+        registry.register_tools(TOOL_DEFINITIONS)
+        for policy in AGENT_POLICIES.values():
+            registry.set_agent_policy(policy)
+        return registry
 
     def _load_or_create_session(self, session_id: str) -> MentorSession:
         """Load an existing session by id, or start a new one under that id.
@@ -111,7 +124,7 @@ class Orchestrator:
         self.session_repo.save_session(session)
         return task
 
-    def run_review(
+    async def run_review(
         self,
         context: TaskContext | dict | ReviewRequest | None = None,
         session_id: str | None = None,
@@ -130,8 +143,8 @@ class Orchestrator:
             tc = context
 
         # Delegate reasoning to workflow
-        workflow = ReviewWorkflow(provider=self.provider)
-        result = workflow.execute(tc)
+        workflow = ReviewWorkflow(provider=self.provider, tool_registry=self.tool_registry)
+        result = await workflow.execute(tc)
 
         # Persist artifacts and update session workspace when repository provided
         if self.session_repo and session_id:
@@ -161,7 +174,7 @@ class Orchestrator:
 
         return result.report
 
-    def run_explain(
+    async def run_explain(
         self,
         context: dict | TaskContext | ExplainRequest | None = None,
         symbol: str | None = None,
@@ -185,7 +198,7 @@ class Orchestrator:
 
         # Delegate reasoning to workflow
         workflow = ExplainWorkflow(provider=self.provider)
-        result = workflow.execute(tc, symbol=symbol)
+        result = await workflow.execute(tc, symbol=symbol)
 
         # Persist artifacts and update session workspace when repository provided
         if self.session_repo and session_id:
@@ -202,7 +215,7 @@ class Orchestrator:
 
         return result.report
 
-    def run_refactor(
+    async def run_refactor(
         self,
         context: dict | TaskContext | RefactorRequest | None = None,
         target: str | None = None,
@@ -225,8 +238,8 @@ class Orchestrator:
             raise ValueError("run_refactor requires a target parameter")
 
         # Delegate reasoning to workflow
-        workflow = RefactorWorkflow(provider=self.provider)
-        result = workflow.execute(tc, target=target)
+        workflow = RefactorWorkflow(provider=self.provider, tool_registry=self.tool_registry)
+        result = await workflow.execute(tc, target=target)
 
         # Persist artifacts and update session workspace when repository provided
         if self.session_repo and session_id:
@@ -242,3 +255,4 @@ class Orchestrator:
             self.session_repo.save_session(session)
 
         return result.report
+

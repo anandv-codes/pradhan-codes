@@ -1,6 +1,8 @@
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
+
 from mentor.application.models.provider import MockProvider
 from mentor.application.orchestrator.orchestrator import Orchestrator
 from mentor.domain.repository.models import RepositoryKnowledge
@@ -17,7 +19,8 @@ class MockScanner:
         )
 
 
-def test_orchestrator_review_workflow(monkeypatch):
+@pytest.mark.asyncio
+async def test_orchestrator_review_workflow(monkeypatch):
     # Patch the scanner used in review workflow
     import mentor.application.workflows.review_workflow as review_mod
 
@@ -26,13 +29,14 @@ def test_orchestrator_review_workflow(monkeypatch):
     provider = MockProvider(echo_prefix="ok:")
     orch = Orchestrator(provider=provider)
 
-    report = orch.run_review(None)
+    report = await orch.run_review(None)
     assert "Repository files" in report
     assert "Findings" in report
     assert "Recommendations" in report
 
 
-def test_orchestrator_review_workflow_produces_typed_artifacts(monkeypatch):
+@pytest.mark.asyncio
+async def test_orchestrator_review_workflow_produces_typed_artifacts(monkeypatch):
     """Regression test: reasoner output must flow through the synthesizer as
     already-typed domain artifacts, not be re-parsed as raw JSON.
 
@@ -50,7 +54,7 @@ def test_orchestrator_review_workflow_produces_typed_artifacts(monkeypatch):
     provider = MockProvider(echo_prefix="ok:")
     orch = Orchestrator(provider=provider)
 
-    report = orch.run_review(None)
+    report = await orch.run_review(None)
 
     assert "Findings: 2" in report
     assert "Recommendations: 2" in report
@@ -60,7 +64,8 @@ def test_orchestrator_review_workflow_produces_typed_artifacts(monkeypatch):
     assert "Teaching topic: architecture summary" in report
 
 
-def test_review_creates_persisted_task_with_artifact_ids(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.asyncio
+async def test_review_creates_persisted_task_with_artifact_ids(tmp_path: Path, monkeypatch) -> None:
     """Every run_review call with a session_id must create an EngineeringTask
     in the database whose findings/recommendations lists are non-empty,
     satisfying the domain invariant 'every CLI command creates exactly one task'.
@@ -73,7 +78,7 @@ def test_review_creates_persisted_task_with_artifact_ids(tmp_path: Path, monkeyp
     session_id = str(uuid4())
     orch = Orchestrator(provider=MockProvider(echo_prefix="ok:"), session_repo=repository)
 
-    orch.run_review(None, session_id=session_id)
+    await orch.run_review(None, session_id=session_id)
 
     session = repository.load_session(session_id)
     assert session is not None

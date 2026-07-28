@@ -29,6 +29,7 @@ from mentor.application.tools.models import (
     ToolResult,
 )
 from mentor.application.tools.registry import ToolRegistry
+from mentor.application.tools.adapters.local import LocalToolAdapter, LocalToolRegistry
 
 __all__ = [
     # Errors
@@ -56,4 +57,7 @@ __all__ = [
     "ToolRegistryStats",
     # Registry
     "ToolRegistry",
+    # Adapters
+    "LocalToolAdapter",
+    "LocalToolRegistry",
 ]

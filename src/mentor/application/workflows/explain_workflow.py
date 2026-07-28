@@ -15,7 +15,7 @@ class ExplainWorkflow(Workflow):
     def __init__(self, provider: IModelProvider) -> None:
         self.provider = provider
 
-    def execute(self, context: TaskContext, symbol: str | None = None, **kwargs) -> WorkflowResult:
+    async def execute(self, context: TaskContext, symbol: str | None = None, **kwargs) -> WorkflowResult:
         """Execute explain: ConceptTeacher for a symbol → format → report.
 
         Returns a WorkflowResult containing the insight and formatted explanation.

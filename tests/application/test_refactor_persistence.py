@@ -1,13 +1,16 @@
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
+
 from mentor.application.models.provider import MockProvider
 from mentor.application.orchestrator.orchestrator import Orchestrator
 from mentor.domain.recommendation.models import PatchProposal
 from mentor.infrastructure.sqlite_store import SQLiteSessionRepository
 
 
-def test_run_refactor_persists_patch_and_links_session(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.asyncio
+async def test_run_refactor_persists_patch_and_links_session(tmp_path: Path, monkeypatch) -> None:
     class Scanner:
         def __init__(self, path: str) -> None:
             self.path = path
@@ -26,7 +29,7 @@ def test_run_refactor_persists_patch_and_links_session(tmp_path: Path, monkeypat
         session_repo=repository,
     )
 
-    result = orchestrator.run_refactor(
+    result = await orchestrator.run_refactor(
         {"workspace": "fixture"},
         target="ExampleService",
         session_id=session_id,

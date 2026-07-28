@@ -2,6 +2,8 @@
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from mentor.application.workflows.base import WorkflowResult
 from mentor.application.workflows.explain_workflow import ExplainWorkflow
 from mentor.domain.engineering_task.models import TaskContext
@@ -10,7 +12,8 @@ from mentor.domain.engineering_task.models import TaskContext
 class TestExplainWorkflow:
     """Test ExplainWorkflow execute method."""
 
-    def test_execute_returns_workflow_result_with_insights(self, monkeypatch) -> None:
+    @pytest.mark.asyncio
+    async def test_execute_returns_workflow_result_with_insights(self, monkeypatch) -> None:
         """ExplainWorkflow.execute returns WorkflowResult with insights."""
         # Arrange
         mock_provider = MagicMock()
@@ -34,7 +37,7 @@ class TestExplainWorkflow:
         monkeypatch.setattr(ewm.ConceptTeacher, "run", lambda self, ctx, topic: mock_insight)
 
         # Act
-        result = workflow.execute(tc, symbol="TestSymbol")
+        result = await workflow.execute(tc, symbol="TestSymbol")
 
         # Assert
         assert isinstance(result, WorkflowResult)

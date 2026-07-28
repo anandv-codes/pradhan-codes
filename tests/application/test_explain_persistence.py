@@ -1,22 +1,26 @@
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
+
 from mentor.application.models.provider import MockProvider
 from mentor.application.orchestrator.orchestrator import Orchestrator
 from mentor.domain.insight.models import EngineeringInsight
 from mentor.infrastructure.sqlite_store import SQLiteSessionRepository
 
 
-def test_run_explain_returns_non_empty_explanation() -> None:
+@pytest.mark.asyncio
+async def test_run_explain_returns_non_empty_explanation() -> None:
     orchestrator = Orchestrator(provider=MockProvider(echo_prefix="test:"))
 
-    result = orchestrator.run_explain({}, symbol="RepositoryScanner")
+    result = await orchestrator.run_explain({}, symbol="RepositoryScanner")
 
     assert result.strip() != ""
     assert "RepositoryScanner" in result
 
 
-def test_run_explain_persists_insight_and_links_session(tmp_path: Path) -> None:
+@pytest.mark.asyncio
+async def test_run_explain_persists_insight_and_links_session(tmp_path: Path) -> None:
     repository = SQLiteSessionRepository(str(tmp_path / "mentor.db"))
     session_id = str(uuid4())
     orchestrator = Orchestrator(
@@ -24,7 +28,7 @@ def test_run_explain_persists_insight_and_links_session(tmp_path: Path) -> None:
         session_repo=repository,
     )
 
-    result = orchestrator.run_explain(
+    result = await orchestrator.run_explain(
         {"workspace": "fixture"},
         symbol="ExampleService",
         session_id=session_id,
@@ -43,13 +47,14 @@ def test_run_explain_persists_insight_and_links_session(tmp_path: Path) -> None:
     }
 
 
-def test_run_explain_without_session_id_does_not_persist(tmp_path: Path) -> None:
+@pytest.mark.asyncio
+async def test_run_explain_without_session_id_does_not_persist(tmp_path: Path) -> None:
     repository = SQLiteSessionRepository(str(tmp_path / "mentor.db"))
     orchestrator = Orchestrator(
         provider=MockProvider(echo_prefix="test:"),
         session_repo=repository,
     )
 
-    orchestrator.run_explain({}, symbol="ExampleService")
+    await orchestrator.run_explain({}, symbol="ExampleService")
 
     assert repository.list_artifacts("EngineeringInsight", limit=10) == []

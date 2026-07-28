@@ -164,7 +164,7 @@ def test_analyze_and_suggest_return_workflow_output(monkeypatch) -> None:
         def __init__(self, *args, **kwargs) -> None:
             pass
 
-        def run_review(self, *args, **kwargs):
+        async def run_review(self, *args, **kwargs):
             return "review output"
 
     monkeypatch.setattr(cli, "Orchestrator", DummyOrchestrator)
@@ -202,7 +202,7 @@ def test_analyze_with_repo_path_scans_correct_directory(tmp_path: Path, monkeypa
         def __init__(self, *args, **kwargs) -> None:
             pass
 
-        def run_review(self, context, session_id=None):
+        async def run_review(self, context, session_id=None):
             from mentor.domain.engineering_task.models import TaskContext
 
             if isinstance(context, TaskContext):

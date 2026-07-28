@@ -33,7 +33,7 @@ class Workflow(ABC):
     """Abstract base class for reasoning workflows."""
 
     @abstractmethod
-    def execute(self, context: TaskContext, **kwargs) -> WorkflowResult:
+    async def execute(self, context: TaskContext, **kwargs) -> WorkflowResult:
         """Execute the workflow against the given task context.
 
         Returns typed artifacts and a human-readable report.

@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import typer
@@ -75,12 +76,12 @@ def analyze(
         repo = _repo_from_ctx(ctx)
         orch = Orchestrator(provider=provider, settings=settings, session_repo=repo)
         context = {"workspace": {"path": repo_path}}
-        out = orch.run_review(
+        out = asyncio.run(orch.run_review(
             TaskContext(
                 cli_args=context, config_snapshot={}, workspace_snapshot={"path": repo_path}
             ),
             session_id=ctx.obj.get("session") if ctx.obj else None,
-        )
+        ))
         typer.echo(f"Analysis complete.\n{out}")
     except Exception as e:
         typer.echo(f"Analyze failed: {e}")
@@ -98,7 +99,7 @@ def review(
         repo = _repo_from_ctx(ctx)
         orch = Orchestrator(provider=provider, settings=settings, session_repo=repo)
         tc = TaskContext(cli_args={}, config_snapshot={}, workspace_snapshot={"path": repo_path})
-        out = orch.run_review(tc, session_id=ctx.obj.get("session") if ctx.obj else None)
+        out = asyncio.run(orch.run_review(tc, session_id=ctx.obj.get("session") if ctx.obj else None))
         typer.echo(f"Review complete.\n{out}")
     except Exception as e:
         typer.echo(f"Review failed: {e}")
@@ -199,7 +200,7 @@ def explain(ctx: typer.Context, symbol: str) -> None:
         repo = _repo_from_ctx(ctx)
         orch = Orchestrator(provider=provider, settings=settings, session_repo=repo)
         req = ExplainRequest(context=ctx.obj or {}, symbol=symbol)
-        out = orch.run_explain(req, session_id=ctx.obj.get("session") if ctx.obj else None)
+        out = asyncio.run(orch.run_explain(req, session_id=ctx.obj.get("session") if ctx.obj else None))
         typer.echo(f"Explanation for {symbol}:\n{out}")
     except Exception as e:
         typer.echo(f"Explain failed: {e}")
@@ -217,7 +218,7 @@ def suggest(
         repo = _repo_from_ctx(ctx)
         orch = Orchestrator(provider=provider, settings=settings, session_repo=repo)
         tc = TaskContext(cli_args={}, config_snapshot={}, workspace_snapshot={"path": repo_path})
-        out = orch.run_review(tc, session_id=ctx.obj.get("session") if ctx.obj else None)
+        out = asyncio.run(orch.run_review(tc, session_id=ctx.obj.get("session") if ctx.obj else None))
         typer.echo(f"Suggestions ready.\n{out}")
     except Exception as e:
         typer.echo(f"Suggest failed: {e}")
@@ -240,9 +241,9 @@ def refactor(
             config_snapshot={},
             workspace_snapshot={"path": repo_path},
         )
-        out = orch.run_refactor(
+        out = asyncio.run(orch.run_refactor(
             tc, target=target, session_id=ctx.obj.get("session") if ctx.obj else None
-        )
+        ))
         typer.echo(f"Refactor proposal for {target}:\n{out}")
     except Exception as e:
         typer.echo(f"Refactor failed: {e}")

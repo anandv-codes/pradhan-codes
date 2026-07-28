@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 from git import Repo
 from mentor.application.orchestrator.orchestrator import Orchestrator
 from mentor.application.session_manager import SessionManager
@@ -46,7 +47,8 @@ class Calculator:
     return repo_dir
 
 
-def test_end_to_end_session_workflow(tmp_path: Path) -> None:
+@pytest.mark.asyncio
+async def test_end_to_end_session_workflow(tmp_path: Path) -> None:
     """End-to-end test: create session, run review, run explain, verify accumulation."""
     # Setup
     repo_dir = setup_test_repo(tmp_path)
@@ -69,7 +71,7 @@ def test_end_to_end_session_workflow(tmp_path: Path) -> None:
     orch = Orchestrator(session_repo=repo)
 
     # 4. Run review workflow with session persistence
-    review_report = orch.run_review(context={"repo": str(repo_dir)}, session_id=session_id)
+    review_report = await orch.run_review(context={"repo": str(repo_dir)}, session_id=session_id)
     assert "Repository files" in review_report
     assert "Recommendations" in review_report
 
@@ -83,7 +85,7 @@ def test_end_to_end_session_workflow(tmp_path: Path) -> None:
     assert initial_task_count >= 1
 
     # 5. Run explain workflow (should accumulate, not replace)
-    explain_report = orch.run_explain(
+    explain_report = await orch.run_explain(
         context={"repo": str(repo_dir)}, symbol="Calculator", session_id=session_id
     )
     assert len(explain_report) > 0
