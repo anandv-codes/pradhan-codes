@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from mentor.domain.engineering_task.models import TaskContext
 from mentor.domain.insight.models import EngineeringInsight
 from mentor.domain.recommendation.models import Finding, PatchProposal, Recommendation
+from mentor.domain.repository.models import RepositoryKnowledge
 
 
 @dataclass
@@ -17,6 +18,7 @@ class WorkflowResult:
     recommendations: list[Recommendation] = None  # type: ignore[assignment]
     insights: list[EngineeringInsight] = None  # type: ignore[assignment]
     patch_proposals: list[PatchProposal] = None  # type: ignore[assignment]
+    repository_knowledge: RepositoryKnowledge | None = None
 
     def __post_init__(self) -> None:
         if self.findings is None:

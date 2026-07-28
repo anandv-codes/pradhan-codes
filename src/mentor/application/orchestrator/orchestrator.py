@@ -5,6 +5,12 @@ from uuid import UUID
 import structlog
 from pydantic import BaseModel
 
+from mentor.application.context import (
+    AGENT_CONTEXT_POLICIES,
+    ContextBroker,
+    ContextBundle,
+    filter_context_bundle,
+)
 from mentor.application.dto.orchestrator_dtos import (
     ExplainRequest,
     RefactorRequest,
@@ -52,6 +58,30 @@ class Orchestrator:
         for policy in AGENT_POLICIES.values():
             registry.set_agent_policy(policy)
         return registry
+
+    def _prepare_context_bundle(
+        self, session: MentorSession, agent_id: str, repo_path: str
+    ) -> ContextBundle:
+        """Build the filtered context bundle a workflow is allowed to see.
+
+        Only `repository_knowledge` carries real session-cached data today
+        (see ContextBroker). Other ContextType fields remain empty until
+        workflows are extended to consume prior findings/recommendations/
+        insights as input - the filtering mechanism is already in place for
+        when that happens.
+
+        Agents with no registered AgentContextPolicy get an empty bundle
+        (default-deny) rather than seeing everything.
+        """
+        assert self.session_repo is not None
+        broker = ContextBroker(session_repo=self.session_repo)
+        cached_knowledge = broker.get_cached_repository_knowledge(session, repo_path)
+        full = ContextBundle(repository_knowledge=cached_knowledge)
+
+        policy = AGENT_CONTEXT_POLICIES.get(agent_id)
+        if policy is None:
+            return ContextBundle()
+        return filter_context_bundle(policy, full)
 
     def _load_or_create_session(self, session_id: str) -> MentorSession:
         """Load an existing session by id, or start a new one under that id.
@@ -106,6 +136,38 @@ class Orchestrator:
         except Exception:
             pass
 
+    def _persist_repository_knowledge_if_new(
+        self,
+        session: MentorSession,
+        task: EngineeringTask,
+        repository_knowledge: BaseModel | None,
+    ) -> None:
+        """Persist a workflow's RepositoryKnowledge result, unless it is the
+        same cached artifact the session already has (i.e. ContextBroker
+        supplied a reused, unchanged scan). Reused knowledge is not a new
+        artifact - re-saving and re-appending its id every task would grow
+        the session's `repository_knowledge_ids` list with duplicate entries
+        for something that was never rescanned.
+        """
+        if repository_knowledge is None:
+            return
+
+        artifact_id = getattr(repository_knowledge, "id", None)
+        if artifact_id is None:
+            return
+
+        existing_ids = session.workspace.repository_knowledge_ids
+        already_latest = bool(existing_ids) and existing_ids[-1] == artifact_id
+        if already_latest:
+            return
+
+        self._persist_artifact(
+            session,
+            repository_knowledge,
+            session.workspace.repository_knowledge_ids,
+            task_ids=task.repository_knowledge,
+        )
+
     def _create_and_persist_task(
         self,
         session: MentorSession,
@@ -142,13 +204,24 @@ class Orchestrator:
         else:
             tc = context
 
+        # Load session up front (if any) so cached context can be prepared and
+        # filtered before the workflow ever runs - workflows only see what
+        # their AgentContextPolicy allows.
+        session: MentorSession | None = None
+        if self.session_repo and session_id:
+            session = self._load_or_create_session(session_id)
+            repo_path = tc.workspace_snapshot.get("path", ".")
+            bundle = self._prepare_context_bundle(session, ReviewWorkflow.AGENT_ID, repo_path)
+            if bundle.repository_knowledge is not None:
+                tc.workspace_snapshot["cached_repository_knowledge"] = bundle.repository_knowledge
+
         # Delegate reasoning to workflow
         workflow = ReviewWorkflow(provider=self.provider, tool_registry=self.tool_registry)
         result = await workflow.execute(tc)
 
         # Persist artifacts and update session workspace when repository provided
         if self.session_repo and session_id:
-            session = self._load_or_create_session(session_id)
+            assert session is not None
             task = self._create_and_persist_task(session, {"workflow": "review"})
 
             for finding in result.findings:
@@ -168,6 +241,8 @@ class Orchestrator:
                 self._persist_artifact(
                     session, insight, session.workspace.insights, task_ids=task.insights
                 )
+
+            self._persist_repository_knowledge_if_new(session, task, result.repository_knowledge)
 
             self.session_repo.save_task(task)
             self.session_repo.save_session(session)
@@ -237,13 +312,24 @@ class Orchestrator:
         if not target:
             raise ValueError("run_refactor requires a target parameter")
 
+        # Load session up front (if any) so cached context can be prepared and
+        # filtered before the workflow ever runs - workflows only see what
+        # their AgentContextPolicy allows.
+        session: MentorSession | None = None
+        if self.session_repo and session_id:
+            session = self._load_or_create_session(session_id)
+            repo_path = tc.workspace_snapshot.get("path", ".")
+            bundle = self._prepare_context_bundle(session, RefactorWorkflow.AGENT_ID, repo_path)
+            if bundle.repository_knowledge is not None:
+                tc.workspace_snapshot["cached_repository_knowledge"] = bundle.repository_knowledge
+
         # Delegate reasoning to workflow
         workflow = RefactorWorkflow(provider=self.provider, tool_registry=self.tool_registry)
         result = await workflow.execute(tc, target=target)
 
         # Persist artifacts and update session workspace when repository provided
         if self.session_repo and session_id:
-            session = self._load_or_create_session(session_id)
+            assert session is not None
             task = self._create_and_persist_task(
                 session, {"workflow": "refactor", "target": target or ""}
             )
@@ -251,6 +337,9 @@ class Orchestrator:
                 self._persist_artifact(
                     session, patch, session.workspace.recommendations, task_ids=task.patch_proposals
                 )
+
+            self._persist_repository_knowledge_if_new(session, task, result.repository_knowledge)
+
             self.session_repo.save_task(task)
             self.session_repo.save_session(session)
 

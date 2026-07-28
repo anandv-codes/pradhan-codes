@@ -87,3 +87,109 @@ async def test_review_creates_persisted_task_with_artifact_ids(tmp_path: Path, m
     task = repository.load_task(str(session.task_ids[0]))
     assert task is not None
     assert len(task.findings) + len(task.recommendations) > 0
+
+
+@pytest.mark.asyncio
+async def test_review_persists_repository_knowledge_and_links_session(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Regression test for the gap where repo knowledge gained during one task
+    (e.g. `analyze`) was discarded and unavailable to a later task (e.g.
+    `refactor`) in the same session. RepositoryKnowledge must now be saved as
+    an artifact and linked to both the session workspace and the task.
+    """
+    import mentor.application.workflows.review_workflow as review_mod
+
+    monkeypatch.setattr(review_mod, "RepositoryScanner", MockScanner)
+
+    repository = SQLiteSessionRepository(str(tmp_path / "mentor.db"))
+    session_id = str(uuid4())
+    orch = Orchestrator(provider=MockProvider(echo_prefix="ok:"), session_repo=repository)
+
+    await orch.run_review(None, session_id=session_id)
+
+    session = repository.load_session(session_id)
+    assert session is not None
+    assert len(session.workspace.repository_knowledge_ids) == 1
+
+    task = repository.load_task(str(session.task_ids[0]))
+    assert task is not None
+    assert len(task.repository_knowledge) == 1
+    assert task.repository_knowledge[0] == session.workspace.repository_knowledge_ids[0]
+
+    stored = repository.get_artifact(str(session.workspace.repository_knowledge_ids[0]))
+    assert isinstance(stored, RepositoryKnowledge)
+    assert stored.file_list == ["src/a.py"]
+
+
+@pytest.mark.asyncio
+async def test_refactor_reuses_review_cached_repository_knowledge_without_rescanning(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Regression test for the reported gap: repo knowledge gained during a
+    `review` (analyze) task was discarded and a later `refactor` task in the
+    SAME session had to rescan from disk. After ContextBroker wiring, the
+    scanner is invoked exactly once across both tasks - the second task
+    reuses the session's cached, still-fresh RepositoryKnowledge.
+    """
+    from git import Repo
+
+    from mentor.domain.engineering_task.models import TaskContext
+
+    repo_path = tmp_path / "repo"
+    repo_path.mkdir()
+    git_repo = Repo.init(repo_path)
+    git_repo.config_writer().set_value("user", "name", "Test").release()
+    git_repo.config_writer().set_value("user", "email", "test@test.com").release()
+    (repo_path / "hello.py").write_text("def hello():\n    return 'hi'\n")
+    git_repo.index.add(["hello.py"])
+    git_repo.index.commit("initial commit")
+
+    call_count = {"scan": 0}
+
+    class CountingScanner:
+        def __init__(self, path):
+            from mentor.execution.repo_scanner import RepositoryScanner
+
+            self._real = RepositoryScanner(path)
+
+        def scan(self):
+            call_count["scan"] += 1
+            return self._real.scan()
+
+    import mentor.application.workflows.refactor_workflow as refactor_mod
+    import mentor.application.workflows.review_workflow as review_mod
+
+    monkeypatch.setattr(review_mod, "RepositoryScanner", CountingScanner)
+    monkeypatch.setattr(refactor_mod, "RepositoryScanner", CountingScanner)
+
+    repository = SQLiteSessionRepository(str(tmp_path / "mentor.db"))
+    session_id = str(uuid4())
+    orch = Orchestrator(provider=MockProvider(echo_prefix="ok:"), session_repo=repository)
+
+    review_tc = TaskContext(
+        cli_args={}, config_snapshot={}, workspace_snapshot={"path": str(repo_path)}
+    )
+    await orch.run_review(review_tc, session_id=session_id)
+
+    refactor_tc = TaskContext(
+        cli_args={}, config_snapshot={}, workspace_snapshot={"path": str(repo_path)}
+    )
+    await orch.run_refactor(refactor_tc, target="hello", session_id=session_id)
+
+    assert call_count["scan"] == 1, "scanner should only run once; refactor must reuse the cache"
+
+    session = repository.load_session(session_id)
+    assert session is not None
+    assert len(session.workspace.repository_knowledge_ids) == 1, (
+        "reused knowledge must not be re-persisted as a duplicate entry"
+    )
+
+    review_task = repository.load_task(str(session.task_ids[0]))
+    refactor_task = repository.load_task(str(session.task_ids[1]))
+    assert review_task is not None and refactor_task is not None
+    assert len(review_task.repository_knowledge) == 1
+    assert len(refactor_task.repository_knowledge) == 0, (
+        "refactor did not produce new repository knowledge, only reused it"
+    )
+

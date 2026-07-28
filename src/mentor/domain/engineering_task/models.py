@@ -24,3 +24,4 @@ class EngineeringTask(BaseModel):
     recommendations: list[UUID] = Field(default_factory=list)
     insights: list[UUID] = Field(default_factory=list)
     patch_proposals: list[UUID] = Field(default_factory=list)
+    repository_knowledge: list[UUID] = Field(default_factory=list)
