@@ -31,6 +31,11 @@ from mentor.application.tools.models import (
 from mentor.application.tools.registry import ToolRegistry
 from mentor.application.tools.adapters.local import LocalToolAdapter, LocalToolRegistry
 
+# NOTE: MCPToolAdapter is intentionally NOT imported here - it depends on the
+# optional `mcp` package, and this module runs on every import of
+# `mentor.application.tools.*`. Import it directly when needed:
+#   from mentor.application.tools.adapters.mcp_adapter import MCPToolAdapter
+
 __all__ = [
     # Errors
     "ToolError",

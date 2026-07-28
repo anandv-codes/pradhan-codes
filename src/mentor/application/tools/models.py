@@ -61,6 +61,13 @@ class ToolDefinition(BaseModel):
     )
     timeout_seconds: int = Field(default=30, ge=5, le=300)
     requires_approval: bool = Field(default=False)
+    mcp_server_url: Optional[str] = Field(
+        default=None,
+        description=(
+            "Streamable HTTP URL of the MCP server hosting this tool. "
+            "Required when adapter_type is 'mcp'; unused for 'local' tools."
+        ),
+    )
 
 
 class AgentToolPolicy(BaseModel):
