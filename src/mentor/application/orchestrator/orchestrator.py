@@ -20,11 +20,15 @@ from mentor.application.models.provider import IModelProvider, create_provider
 from mentor.application.repository.session_repository import SessionRepository
 from mentor.application.tools.definitions import AGENT_POLICIES, TOOL_DEFINITIONS
 from mentor.application.tools.registry import ToolRegistry
+from mentor.application.workflows.apply_workflow import ApplyWorkflow
+from mentor.application.workflows.base import WorkflowResult
 from mentor.application.workflows.explain_workflow import ExplainWorkflow
 from mentor.application.workflows.refactor_workflow import RefactorWorkflow
 from mentor.application.workflows.review_workflow import ReviewWorkflow
+from mentor.application.workflows.undo_workflow import UndoWorkflow
 from mentor.domain.engineering_task.models import EngineeringTask, TaskContext
 from mentor.domain.mentor_session.models import MentorSession
+from mentor.domain.recommendation.models import PatchProposal
 from mentor.infrastructure.settings import Settings
 
 
@@ -35,6 +39,14 @@ class Orchestrator:
     `Settings` using the provider factory.
     """
 
+    """Workflow orchestrator. Accepts a model provider via dependency injection.
+
+    If no provider is supplied, the orchestrator will lazily construct one from
+    `Settings` using the provider factory the first time `self.provider` is
+    accessed - workflows that never reason with an LLM (apply/undo) never pay
+    that construction cost or depend on a correctly configured provider.
+    """
+
     def __init__(
         self,
         provider: IModelProvider | None = None,
@@ -42,13 +54,16 @@ class Orchestrator:
         session_repo: SessionRepository | None = None,
         tool_registry: ToolRegistry | None = None,
     ) -> None:
-        if provider is not None:
-            self.provider = provider
-        else:
-            self.settings = settings or Settings()
-            self.provider = create_provider(self.settings)
+        self._provider = provider
+        self.settings = settings or Settings()
         self.session_repo = session_repo
         self.tool_registry = tool_registry or self._build_default_registry()
+
+    @property
+    def provider(self) -> IModelProvider:
+        if self._provider is None:
+            self._provider = create_provider(self.settings)
+        return self._provider
 
     @staticmethod
     def _build_default_registry() -> ToolRegistry:
@@ -226,7 +241,7 @@ class Orchestrator:
 
             for finding in result.findings:
                 self._persist_artifact(
-                    session, finding, session.workspace.insights, task_ids=task.findings
+                    session, finding, session.workspace.findings, task_ids=task.findings
                 )
 
             for recommendation in result.recommendations:
@@ -344,4 +359,44 @@ class Orchestrator:
             self.session_repo.save_session(session)
 
         return result.report
+
+    async def run_apply(
+        self,
+        patch: PatchProposal,
+        repo_path: str,
+        session_id: str | None = None,
+        dry_run: bool = False,
+        force: bool = False,
+    ) -> WorkflowResult:
+        """Run the Apply workflow: preflight checks -> apply patch -> verify -> rollback.
+
+        Raises `ApplyPreflightError` if a safety check blocks the apply (e.g.
+        dirty working tree). Persists the resulting VerificationResult and
+        links it (and the patch) to the session, when a session is provided
+        and the apply was not a dry run.
+        """
+        tc = TaskContext(cli_args={}, config_snapshot={}, workspace_snapshot={"path": repo_path})
+        workflow = ApplyWorkflow()
+        result = await workflow.execute(
+            tc, patch=patch, repo_path=repo_path, dry_run=dry_run, force=force
+        )
+
+        if not dry_run and self.session_repo and result.verification_result is not None:
+            try:
+                self.session_repo.save_artifact(result.verification_result)
+                if session_id:
+                    self.session_repo.link_artifact_to_session(
+                        str(result.verification_result.id), session_id
+                    )
+                    self.session_repo.link_artifact_to_session(str(patch.id), session_id)
+            except Exception:
+                pass
+
+        return result
+
+    async def run_undo(self, repo_path: str) -> WorkflowResult:
+        """Run the Undo workflow: revert the last commit at `repo_path`."""
+        tc = TaskContext(cli_args={}, config_snapshot={}, workspace_snapshot={"path": repo_path})
+        workflow = UndoWorkflow()
+        return await workflow.execute(tc, repo_path=repo_path)
 

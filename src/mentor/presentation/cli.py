@@ -8,12 +8,9 @@ from mentor.application.models.provider import create_provider
 from mentor.application.orchestrator.orchestrator import Orchestrator
 from mentor.application.repository.artifact_registry import list_registered_types
 from mentor.application.session_manager import SessionManager
+from mentor.application.workflows.apply_workflow import ApplyPreflightError
 from mentor.domain.engineering_task.models import TaskContext
-from mentor.domain.recommendation.models import PatchProposal, VerificationResult
-from mentor.execution.diff_applier import DiffApplier
-from mentor.execution.git_executor import GitExecutor
-from mentor.execution.real_patch_applier import RealPatchApplier
-from mentor.execution.verifier import Verifier
+from mentor.domain.recommendation.models import PatchProposal
 from mentor.infrastructure.logging_setup import init_logging
 from mentor.infrastructure.settings import Settings
 from mentor.infrastructure.sqlite_store import SQLiteSessionRepository
@@ -277,6 +274,14 @@ def apply(
         None, "--repo", "-r", help="Repository path to apply patch"
     ),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation prompt"),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Verify the patch without committing any changes"
+    ),
+    force: bool = typer.Option(
+        False,
+        "--force",
+        help="Skip the working-tree cleanliness and protected-branch preflight checks",
+    ),
 ) -> None:
     """Apply an approved patch proposal. Prompts for confirmation unless `--yes` is passed."""
     repo = _repo_from_ctx(ctx)
@@ -297,53 +302,36 @@ def apply(
         return
 
     target_repo = repo_path or "."
+
     if not yes:
         files = _files_affected(patch.changes)
         typer.echo(f"Problem/Why: {patch.description}")
         typer.echo("Trade-offs: applying this patch will modify the files below and commit.")
         typer.echo(f"Files affected: {', '.join(files) if files else '(unable to determine)'}")
-        confirm = typer.confirm(f"Apply patch {patch.id} to {target_repo}?")
+        action = "Verify (dry-run)" if dry_run else "Apply"
+        confirm = typer.confirm(f"{action} patch {patch.id} to {target_repo}?")
         if not confirm:
             typer.echo("Aborted by user")
             return
 
-    # apply patch: use RealPatchApplier if patch appears to be in the simplified test format.
-    # A Verifier is injected so the resulting VerificationResult reflects whether the
-    # target repo's tests still pass after applying, not just whether `git apply` succeeded.
-    vr: VerificationResult
-    verifier = Verifier()
-    if patch.changes.strip().startswith("*** Begin Patch"):
-        rpa = RealPatchApplier(diff_applier=DiffApplier(verifier=verifier))
-        vr = rpa.apply_patch(target_repo, patch, dry_run=False)
-    else:
-        da = DiffApplier(verifier=verifier)
-        vr = da.apply_patch(target_repo, patch, dry_run=False)
+    # Delegate the actual apply mechanics (preflight checks, patch application,
+    # verification, rollback) to ApplyWorkflow via the Orchestrator - the CLI
+    # only owns argument parsing and the human-approval prompt above.
+    settings = ctx.obj.get("settings") if ctx.obj else Settings()
+    session_id = ctx.obj.get("session") if ctx.obj else None
+    orch = Orchestrator(settings=settings, session_repo=repo)
 
-    # persist verification result and link artifacts to the session
     try:
-        repo.save_artifact(vr)
-        sid = ctx.obj.get("session") if ctx.obj else None
-        if sid:
-            repo.link_artifact_to_session(str(vr.id), sid)
-            repo.link_artifact_to_session(str(patch.id), sid)
-    except Exception:
-        pass
-
-    if not vr.passed:
-        typer.echo(f"Apply failed: {vr.errors}")
-        # Roll back only when the applier reports that it created a commit.
-        # A failed dry-run does not create a commit, and resetting HEAD then
-        # would incorrectly remove the repository's previous commit.
-        if vr.commit_id:
-            try:
-                ge = GitExecutor()
-                ge.revert_last_commit(target_repo, hard=True)
-                typer.echo("Rolled back last commit")
-            except Exception:
-                typer.echo("Rollback failed; manual intervention required")
+        result = asyncio.run(
+            orch.run_apply(
+                patch, target_repo, session_id=session_id, dry_run=dry_run, force=force
+            )
+        )
+    except ApplyPreflightError as e:
+        typer.echo(f"Aborted: {e}")
         return
 
-    typer.echo(f"Patch applied successfully. commit={vr.commit_id}")
+    typer.echo(result.report)
 
 
 @app.command()
@@ -353,10 +341,12 @@ def undo(
 ) -> None:
     """Undo the most recently applied patch by reverting the last commit."""
     target_repo = repo_path or "."
+    settings = ctx.obj.get("settings") if ctx.obj else Settings()
+    repo = _repo_from_ctx(ctx)
+    orch = Orchestrator(settings=settings, session_repo=repo)
     try:
-        ge = GitExecutor()
-        ge.revert_last_commit(target_repo, hard=True)
-        typer.echo("Reverted last commit")
+        result = asyncio.run(orch.run_undo(target_repo))
+        typer.echo(result.report)
     except Exception as e:
         typer.echo(f"Undo failed: {e}")
 

@@ -54,6 +54,11 @@ class ReviewWorkflow(Workflow):
                 attempts=scan_result.attempt_number,
             )
 
+        # Ground prompts with deterministic scan output so architecture/code
+        # reviewers reason over the actual repository state.
+        if repo_knowledge is not None:
+            context.workspace_snapshot["repository_knowledge"] = repo_knowledge.model_dump()
+
 
         # 2) Reasoning modules
         arch = ArchitectureReviewer(provider=self.provider)
@@ -109,14 +114,4 @@ class ReviewWorkflow(Workflow):
             recommendations=recommendations,
             insights=insights,
             repository_knowledge=repo_knowledge,
-        )
-
-
-        log.info("workflow.completed", workflow="ReviewWorkflow")
-
-        return WorkflowResult(
-            report=report,
-            findings=findings,
-            recommendations=recommendations,
-            insights=insights,
         )

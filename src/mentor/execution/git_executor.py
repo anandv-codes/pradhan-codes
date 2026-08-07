@@ -34,3 +34,13 @@ class GitExecutor:
             repo.git.reset("--hard", "HEAD~1")
         else:
             repo.git.reset("--soft", "HEAD~1")
+
+    def is_working_tree_clean(self, repo_path: str) -> bool:
+        """Return True if the repository has no uncommitted or untracked changes."""
+        repo = Repo(repo_path)
+        return not repo.is_dirty(untracked_files=True)
+
+    def current_branch(self, repo_path: str) -> str:
+        """Return the name of the currently checked-out branch."""
+        repo = Repo(repo_path)
+        return repo.active_branch.name

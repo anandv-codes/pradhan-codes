@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 
 class SessionWorkspace(BaseModel):
+    findings: list[UUID] = Field(default_factory=list)
     insights: list[UUID] = Field(default_factory=list)
     recommendations: list[UUID] = Field(default_factory=list)
     repository_knowledge_ids: list[UUID] = Field(default_factory=list)

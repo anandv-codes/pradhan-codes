@@ -209,6 +209,8 @@ Full detail: [Phase 2 — Domain Model](docs/architecture/Phase_2_Domain_Model.m
 
 ## 3. Architecture (component map + request lifecycle)
 
+> **Agent vocabulary:** this is a multi-agent architecture even though it doesn't depend on an agent framework (see §4). Reading the component map through that lens: the **Orchestrator is the supervisor agent** — it decomposes each task, delegates to specialists, and enforces tool/context policy. Each **Reasoning Module is a specialist agent** with a single domain and its own governed toolset. The **Knowledge Synthesizer is the reviewer agent** — it aggregates and deduplicates specialist output before it reaches the user. The **Execution Modules are the deterministic tool layer** the agents are authorized to invoke.
+
 ```
 CLI
  │
@@ -219,14 +221,14 @@ Mentor Session ── Session Workspace (shared knowledge, session-lived)
 Engineering Task
  │
  ▼
-Workflow Orchestrator ── selects workflow, builds immutable Task Context
+Supervisor Agent (Workflow Orchestrator) ── decomposes the task, selects which specialist agent (workflow) to delegate to, builds immutable Task Context
  │
- ├─► Reasoning Modules (stateless: ArchitectureReviewer, CodeReviewer, TeachingModule, RefactoringPlanner)
+ ├─► Specialist Agents (stateless reasoning modules: ArchitectureReviewer, CodeReviewer, TeachingModule, RefactoringPlanner)
  │        │  emit typed artifacts (Finding, Recommendation, EngineeringInsight, PatchProposal, VerificationResult)
  │        ▼
- ├─► Knowledge Synthesizer ── merges/deduplicates artifacts → updates Session Workspace → produces report
+ ├─► Reviewer Agent (Knowledge Synthesizer) ── merges/deduplicates artifacts → updates Session Workspace → produces report
  │
- └─► Execution Modules (Filesystem, Git, AST, Test Runner, Patch Applier) — actions only, no reasoning
+ └─► Execution Modules (Filesystem, Git, AST, Test Runner, Patch Applier) — the agents' governed tools; actions only, no reasoning
 ```
 
 **Two context scopes — don't confuse them:**
@@ -277,10 +279,10 @@ Full detail: [Phase 3 — Component Design & Interfaces](docs/architecture/Phase
 1. **LLMs never mutate state.** They only return text/JSON → parsed into typed artifacts. All state changes are explicit application-layer code.
 2. **Filtered context only.** Never dump the whole repo/session into a prompt — Orchestrator selects what's relevant.
 3. **No cross-module calls.** Reasoning modules read/write only through the Knowledge Synthesizer.
-4. **One orchestrator per task** owns the execution plan; modules don't self-schedule.
-5. **Every workflow produces an educational artifact**, not just a code change.
+4. **One orchestrator (supervisor agent) per task** owns the execution plan; modules don't self-schedule.
+5. **Every specialist agent (workflow) produces an educational artifact**, not just a code change.
 6. **Human approval required** before any patch is applied.
-7. **Structured logging is mandatory** for every workflow step (task/module/event correlation IDs).
+7. **Structured logging is mandatory** for every agent step (task/module/event correlation IDs).
 
 ---
 
@@ -295,7 +297,7 @@ Full detail: [Phase 3 — Component Design & Interfaces](docs/architecture/Phase
 | Configuration                | pydantic-settings + `.env`                                                           |
 | Logging                      | Python `logging` + `structlog`                                                       |
 | LLM runtime (initial)        | Ollama (local-first, privacy); OpenAI/Claude/Gemini deferred behind `IModelProvider` |
-| Agent framework              | **None** for MVP (no LangGraph/CrewAI/AutoGen — custom orchestrator is sufficient)   |
+| Agent framework               | **None** for MVP — no third-party agent framework (LangGraph/CrewAI/AutoGen). The multi-agent *architecture* (supervisor/specialist/reviewer roles, see §3) is implemented directly in the custom Orchestrator/Workflow layer, which is sufficient for the current scope. |
 | Prompt templates             | Jinja2, stored in `infrastructure/prompts/`, version-controlled                      |
 | Structured output validation | Pydantic                                                                             |
 | Code parsing                 | Tree-sitter                                                                          |
