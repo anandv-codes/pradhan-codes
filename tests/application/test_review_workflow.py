@@ -68,3 +68,18 @@ class TestReviewWorkflow:
         assert isinstance(result.findings, list)
         assert isinstance(result.recommendations, list)
         assert isinstance(result.insights, list)
+
+        # Regression: ReviewWorkflow previously had a duplicate, unreachable
+        # `return WorkflowResult(...)` block at the end of `execute` that
+        # omitted `repository_knowledge`. If that dead code were ever
+        # reinstated (or execute() returned from the wrong branch), this
+        # would fail because repository_knowledge would come back None.
+        assert result.repository_knowledge is mock_repo_knowledge
+
+        # Regression: review reasoners must be grounded with the real scanned
+        # RepositoryKnowledge before they run, not reason over an empty
+        # context. ReviewWorkflow injects it into workspace_snapshot prior to
+        # invoking ArchitectureReviewer/CodeReviewer.
+        assert "repository_knowledge" in tc.workspace_snapshot
+        assert tc.workspace_snapshot["repository_knowledge"] is not None
+

@@ -90,6 +90,38 @@ async def test_review_creates_persisted_task_with_artifact_ids(tmp_path: Path, m
 
 
 @pytest.mark.asyncio
+async def test_review_persists_findings_to_dedicated_findings_collection(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Regression test: findings must persist into session.workspace.findings,
+    a dedicated collection - not session.workspace.insights, which is reserved
+    for EngineeringInsight artifacts produced by ConceptTeacher. Prior to this
+    fix, Finding artifacts were (semantically incorrectly) appended to the
+    insights collection instead.
+    """
+    import mentor.application.workflows.review_workflow as review_mod
+
+    monkeypatch.setattr(review_mod, "RepositoryScanner", MockScanner)
+
+    repository = SQLiteSessionRepository(str(tmp_path / "mentor.db"))
+    session_id = str(uuid4())
+    orch = Orchestrator(provider=MockProvider(echo_prefix="ok:"), session_repo=repository)
+
+    await orch.run_review(None, session_id=session_id)
+
+    session = repository.load_session(session_id)
+    assert session is not None
+    assert len(session.workspace.findings) > 0
+
+    task = repository.load_task(str(session.task_ids[0]))
+    assert task is not None
+    for finding_id in task.findings:
+        assert finding_id in session.workspace.findings
+        assert finding_id not in session.workspace.insights
+
+
+
+@pytest.mark.asyncio
 async def test_review_persists_repository_knowledge_and_links_session(
     tmp_path: Path, monkeypatch
 ) -> None:
